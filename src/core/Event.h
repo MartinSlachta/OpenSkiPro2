@@ -28,6 +28,9 @@ public:
     bool isOpen() const;
     QString path() const;
     QString lastError() const;
+    QString eventUuid() const; // meta.event_uuid: identity of the race (a duplicate gets a new one)
+    // A consistent copy of the event file (also during the timing), see EventDb::exportCopy.
+    bool exportCopy(const QString& target, QString* error) const;
 
     // -- parameters
     const EventParams& params() const { return m_params; }

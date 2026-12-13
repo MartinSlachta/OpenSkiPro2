@@ -12,6 +12,8 @@
 #include "app/AppSettings.h"
 #include "core/Event.h"
 #include "core/FisXml.h"
+#include "db/EventDb.h"
+#include "db/Pl2Exporter.h"
 #include "db/SkiAlpExporter.h"
 #include "db/SkiAlpImporter.h"
 #include "dialogs/OutputGroupsDialog.h"
@@ -192,6 +194,8 @@ void MainWindow::createActions()
     m_actImportSkiPro = mk(tr("Import a SkiPro Event..."), QStringLiteral("import"), [this] { importEvent(false); }, false);
     m_actImportSkiAlp = mk(tr("Import a SkiAlp Pro 11 Event..."), QStringLiteral("import"), [this] { importEvent(true); }, false);
     m_actExportSkiAlp = mk(tr("Export to SkiAlp Pro 11..."), QStringLiteral("export"), &MainWindow::exportSkiAlp, true);
+    m_actExportPl2 = mk(tr("Export for pl2..."), QStringLiteral("export"), &MainWindow::exportPl2, true);
+    m_actExportPl2->setToolTip(tr("A copy of the event for the upload into pl2.slachta.sk (Pohar Liptova)"));
     m_actQuit = mk(tr("Exit Program"), QStringLiteral("close"), &QWidget::close, false);
 
     m_actGeneral = mk(tr("General Parameters"), QStringLiteral("params"), &MainWindow::editGeneralParameters, true);
@@ -259,6 +263,7 @@ void MainWindow::createMenus()
     manage->addAction(m_actImportSkiPro);
     manage->addAction(m_actImportSkiAlp);
     manage->addAction(m_actExportSkiAlp);
+    manage->addAction(m_actExportPl2);
     files->addSeparator();
     files->addAction(m_actQuit);
 
@@ -480,6 +485,10 @@ void MainWindow::duplicateEvent()
         QMessageBox::warning(this, tr("Duplicate Event"), tr("Cannot copy the event to %1").arg(target));
         return;
     }
+    // the duplicate is another race: pl2.slachta.sk must not take it for a correction of this one
+    QString err;
+    if (!EventDb::renewEventUuid(target, &err))
+        QMessageBox::warning(this, tr("Duplicate Event"), tr("Cannot give the duplicate a new identity: %1").arg(err));
     QMessageBox::information(this, tr("Duplicate Event"), tr("The event was duplicated to slot %1.").arg(dlg.selectedSlot()));
 }
 
@@ -804,6 +813,46 @@ void MainWindow::exportSkiAlp()
         lines << QString() << tr("Impulses that arrive during the export are not in the file.");
     if (!rep.warnings.isEmpty())
         lines << QString() << tr("Please check:") << rep.warnings;
+    QMessageBox box(rep.warnings.isEmpty() ? QMessageBox::Information : QMessageBox::Warning, title,
+                    lines.join(QLatin1Char('\n')), QMessageBox::Ok, this);
+    QPushButton* openFolder = box.addButton(tr("Open folder"), QMessageBox::ActionRole);
+    box.exec();
+    if (box.clickedButton() == openFolder)
+        QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(file).absolutePath()));
+}
+
+void MainWindow::exportPl2()
+{
+    if (!m_event->isOpen())
+        return;
+    const QString title = tr("Export for pl2");
+    const QString dir = AppSettings::value(QStringLiteral("folders/pl2Export"), AppSettings::exportDir()).toString();
+    QDir().mkpath(dir);
+    QString file = QFileDialog::getSaveFileName(
+        this, title, QDir(dir).absoluteFilePath(Pl2Exporter::defaultFileName(m_event->path(), QDateTime::currentDateTime())),
+        tr("OpenSkiPro2 event (*.osp)"));
+    if (file.isEmpty())
+        return;
+    if (!file.endsWith(QLatin1String(".osp"), Qt::CaseInsensitive))
+        file += QStringLiteral(".osp");
+    AppSettings::setValue(QStringLiteral("folders/pl2Export"), QFileInfo(file).absolutePath());
+    Pl2Exporter::Report rep;
+    QString err;
+    QApplication::setOverrideCursor(Qt::WaitCursor);
+    const bool ok = Pl2Exporter::write(*m_event, file, &rep, &err);
+    QApplication::restoreOverrideCursor();
+    if (!ok) {
+        QMessageBox::warning(this, title, err);
+        return;
+    }
+    QStringList lines;
+    lines << tr("Exported to %1").arg(QDir::toNativeSeparators(file)) << QString()
+          << tr("%1 competitors").arg(rep.competitors);
+    for (int i = 0; i < rep.runs.size(); ++i)
+        lines << tr("Run %1: %2 in the start list, %3 results").arg(i + 1).arg(rep.runs.at(i).startList).arg(rep.runs.at(i).results);
+    lines << QString() << tr("Upload the file at pl2.slachta.sk > round > Import.");
+    if (!rep.warnings.isEmpty())
+        lines << QString() << tr("pl2 refuses incomplete results:") << rep.warnings;
     QMessageBox box(rep.warnings.isEmpty() ? QMessageBox::Information : QMessageBox::Warning, title,
                     lines.join(QLatin1Char('\n')), QMessageBox::Ok, this);
     QPushButton* openFolder = box.addButton(tr("Open folder"), QMessageBox::ActionRole);

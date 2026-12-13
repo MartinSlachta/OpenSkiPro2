@@ -83,6 +83,21 @@ QString Event::path() const
     return m_db ? m_db->path() : QString();
 }
 
+QString Event::eventUuid() const
+{
+    return m_db ? m_db->meta(QStringLiteral("event_uuid")) : QString();
+}
+
+bool Event::exportCopy(const QString& target, QString* error) const
+{
+    if (!m_db) {
+        if (error)
+            *error = QStringLiteral("No event is open.");
+        return false;
+    }
+    return m_db->exportCopy(target, error);
+}
+
 QString Event::lastError() const
 {
     return m_db ? m_db->lastError() : m_error;

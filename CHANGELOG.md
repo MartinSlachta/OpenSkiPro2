@@ -3,6 +3,20 @@
 OpenSkiPro2 uses version numbers 0.x until it has timed its first real FIS race
 (minor version = a batch of features, patch version = fixes).
 
+## 0.15.0 – 2026-11-22
+
+* Files › Manage Events › *Export for pl2*: a copy of the open event (`Event008-pl2-…osp`)
+  for the upload into pl2.slachta.sk (Pohár Liptova). It is consistent also during the timing,
+  carries the time and version of the export and leaves out the publish token and the paths
+  of the logos. Runs with competitors of the start list without a result are reported (pl2
+  refuses them).
+* Every event has an identity (a new one for a duplicated event), so that pl2 tells
+  a corrected upload of the same race from another race.
+* Export to SkiAlp Pro 11: DSQ keeps the measured time (as SkiAlp Pro does); runs with
+  competitors without a result are reported.
+* Import of competitors: the columns *Poh* and *Kat* of the pl2 sign-up list are recognised
+  (gender, category). The PL code comes from the column *ID* into *Code*.
+
 ## 0.14.0 – 2026-11-22
 
 * Manage Runs: search fields *Num* and *Competitor* above the ranking. Only the bibs starting

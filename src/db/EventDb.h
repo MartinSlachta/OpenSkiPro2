@@ -7,6 +7,7 @@
 #include <QDate>
 #include <QSqlDatabase>
 #include <QString>
+#include <QStringList>
 #include <QVariantMap>
 #include <QVector>
 
@@ -24,6 +25,14 @@ public:
 
     bool open(const QString& path, bool create, QString* error);
     // Reads title / discipline / date of an event file without opening it as current event.
+    // A consistent copy of the open event (VACUUM INTO), also during the timing.
+    bool exportCopy(const QString& target, QString* error);
+    // Runs statements (with their bound values) on a closed event file in one transaction.
+    static bool editFile(const QString& path, const QStringList& statements, const QList<QVariantList>& binds,
+                         QString* error);
+    // Gives a closed event file a new identity (meta.event_uuid): a duplicated event is another race.
+    static bool renewEventUuid(const QString& path, QString* error);
+    static QString newEventUuid();
     static bool peek(const QString& path, QString* title1, QString* title2, QDate* date, int* runCount = nullptr);
     void close();
     bool isOpen() const;

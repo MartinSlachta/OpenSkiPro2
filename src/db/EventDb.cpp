@@ -4,6 +4,7 @@
 #include <QFileInfo>
 #include <QSqlError>
 #include <QSqlQuery>
+#include <QUuid>
 #include <QVariant>
 
 static QAtomicInt s_connectionCounter;
@@ -62,7 +63,67 @@ bool EventDb::open(const QString& path, bool create, QString* error)
         close();
         return false;
     }
+    // stable identity of the event (pl2.slachta.sk tells a corrected import from another race
+    // by it); events of older versions get one at the first opening
+    if (meta(QStringLiteral("event_uuid")).isEmpty())
+        setMeta(QStringLiteral("event_uuid"), newEventUuid());
     return true;
+}
+
+QString EventDb::newEventUuid()
+{
+    return QUuid::createUuid().toString(QUuid::WithoutBraces);
+}
+
+bool EventDb::exportCopy(const QString& target, QString* error)
+{
+    QSqlQuery q(QSqlDatabase::database(m_connection));
+    q.prepare(QStringLiteral("VACUUM INTO ?"));
+    q.addBindValue(target);
+    if (!q.exec()) {
+        if (error)
+            *error = q.lastError().text();
+        return false;
+    }
+    return true;
+}
+
+bool EventDb::editFile(const QString& path, const QStringList& statements, const QList<QVariantList>& binds,
+                       QString* error)
+{
+    const QString name = QStringLiteral("osp_edit_%1").arg(s_connectionCounter.fetchAndAddRelaxed(1));
+    bool ok = false;
+    {
+        QSqlDatabase db = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name);
+        db.setDatabaseName(path);
+        if (db.open()) {
+            ok = db.transaction();
+            for (int i = 0; ok && i < statements.size(); ++i) {
+                QSqlQuery q(db);
+                ok = q.prepare(statements.at(i));
+                for (const QVariant& v : binds.value(i))
+                    q.addBindValue(v);
+                ok = ok && q.exec();
+                if (!ok && error)
+                    *error = q.lastError().text();
+            }
+            if (ok)
+                ok = db.commit();
+            else
+                db.rollback();
+            db.close();
+        } else if (error) {
+            *error = db.lastError().text();
+        }
+    }
+    QSqlDatabase::removeDatabase(name);
+    return ok;
+}
+
+bool EventDb::renewEventUuid(const QString& path, QString* error)
+{
+    return editFile(path, { QStringLiteral("INSERT OR REPLACE INTO meta(key, value) VALUES('event_uuid', ?)") },
+                    { { newEventUuid() } }, error);
 }
 
 bool EventDb::peek(const QString& path, QString* title1, QString* title2, QDate* date, int* runCount)

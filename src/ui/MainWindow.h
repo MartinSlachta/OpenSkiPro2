@@ -69,6 +69,7 @@ private:
     void editFisPenalty();
     void exportFisXml();
     void exportSkiAlp();
+    void exportPl2();
     // Local configuration
     void editFolders();
     void editTimingDevice(int slot);
@@ -101,6 +102,7 @@ private:
     QAction* m_actImportSkiPro = nullptr;
     QAction* m_actImportSkiAlp = nullptr;
     QAction* m_actExportSkiAlp = nullptr;
+    QAction* m_actExportPl2 = nullptr;
     QAction* m_actOutputGroups = nullptr;
     QAction* m_actCompetitorFields = nullptr;
     QAction* m_actCategories = nullptr;

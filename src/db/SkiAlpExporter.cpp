@@ -1,4 +1,5 @@
 #include "SkiAlpExporter.h"
+#include "Pl2Exporter.h"
 
 #include "SkiAlpImporter.h"
 #include "SkiProImporter.h"
@@ -531,7 +532,9 @@ bool writeRun(WriteDb& db, const RunData& run, const TimingOptions& timing, SkiA
             const int status = sapResultStatus(info.status);
             QHash<QString, QVariant> v{ { QStringLiteral("C_NUM"), bib },
                                         { QStringLiteral("C_STATUS"), status },
-                                        { QStringLiteral("C_TIME"), classified ? info.timeMs : 0 },
+                                        // DSQ keeps the measured time, as SkiAlp Pro does (DNS / DNF have none)
+                                        { QStringLiteral("C_TIME"), classified || (info.status == ResultStatus::DSQ && info.timeMs > 0)
+                                                                        ? info.timeMs : 0 },
                                         { QStringLiteral("C_REASON"), info.status == ResultStatus::DSQ ? info.reason : QString() } };
             if (!db.insert(t, cols, v, error))
                 return false;
@@ -716,7 +719,11 @@ bool SkiAlpExporter::checkTemplate(const QString& templateFile, QString* error)
 bool SkiAlpExporter::write(const Event& ev, const QString& templateFile, const QString& target, Report* report,
                            QString* error)
 {
-    return write(fromEvent(ev), templateFile, target, report, error);
+    if (!write(fromEvent(ev), templateFile, target, report, error))
+        return false;
+    if (report)
+        report->warnings = Pl2Exporter::unprocessedWarnings(ev) + report->warnings;
+    return true;
 }
 
 bool SkiAlpExporter::write(const Data& data, const QString& templateFile, const QString& target, Report* report,
